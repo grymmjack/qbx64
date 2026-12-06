@@ -5065,6 +5065,7 @@ namespace QBC {
                     TypeRef suffixType = TypeRefValueFromSuffix(var.name);
                     if (SuffixKindMatches(baseSymbol->type->kind, suffixType.kind)) {
                         symbol = baseSymbol;
+                        var.name = baseSymbol->name; // suffixed alias -> declared variable
                     } else if (baseSymbol->type->IsArray() && baseSymbol->type->elementType && SuffixKindMatches(baseSymbol->type->elementType->kind, suffixType.kind)) {
                         symbol = baseSymbol;
                     }
@@ -5773,6 +5774,7 @@ namespace QBC {
         }
 
         if (Symbol *directSymbol = LookupArray(call.name)) {
+            call.name = directSymbol->name; // a suffixed alias (arr%() for arr() AS INTEGER) names the declared array
             if (directSymbol->type && directSymbol->type->IsArray() && directSymbol->type->elementType) {
                 call.type = directSymbol->type->elementType;
             } else {
@@ -6047,6 +6049,7 @@ namespace QBC {
             }
         }
         if (const Symbol *symbol = LookupArray(idx.name)) {
+            idx.name = symbol->name; // suffixed alias -> declared array
             if (symbol->type && symbol->type->IsArray() && symbol->type->elementType) {
                 if (!idx.indices.empty() && !symbol->type->dimensions.empty() && idx.indices.size() != symbol->type->dimensions.size()) {
                     sink.Error("Incorrect number of arguments", idx.location);
