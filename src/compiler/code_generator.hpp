@@ -8801,6 +8801,10 @@ namespace QBC {
         }
 
         if (auto *var = dynamic_cast<const VariableExpr *>(&expr)) {
+            // A bare zero-argument built-in (_CWD$, _CLIPBOARD$) is a value, not an lvalue.
+            if (var->builtinId != BuiltinId::None) {
+                return false;
+            }
             if (!ResolveConstInlineValue(var->name).empty()) {
                 return false;
             }
