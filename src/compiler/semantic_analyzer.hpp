@@ -2252,7 +2252,7 @@ namespace QBC {
             if (call->builtinId == BuiltinId::Iif) {
                 return false;
             }
-            if (symbols.Lookup(call->name, SymbolKind::Array)) {
+            if (LookupArray(call->name)) {
                 return true;
             }
             if (Symbol *symbol = symbols.LookupSubOrFunction(call->name)) {
@@ -2294,12 +2294,10 @@ namespace QBC {
         }
 
         if (auto *call = dynamic_cast<const CallExpr *>(&expr)) {
-            // _IIF returns a value, not an lvalue - can't bind to BYREF
-            if (call->builtinId == BuiltinId::Iif) {
-                return false;
-            }
+            // _IIF returns a value; like any other value it binds to BYREF through a
+            // temporary (QB64-PE behaviour).
             // Array element access via () is a valid lvalue
-            if (symbols.Lookup(call->name, SymbolKind::Array)) {
+            if (LookupArray(call->name)) {
                 return true;
             }
             // Functions returning BYREF are valid
@@ -2354,7 +2352,7 @@ namespace QBC {
             if (call->builtinId == BuiltinId::Iif) {
                 return false;
             }
-            if (symbols.Lookup(call->name, SymbolKind::Array)) {
+            if (LookupArray(call->name)) {
                 return true;
             }
             if (Symbol *symbol = symbols.LookupSubOrFunction(call->name)) {
@@ -4090,7 +4088,10 @@ namespace QBC {
 
         for (size_t i = 0; i < td.fields.size(); ++i) {
             TypeField &field = td.fields[i];
-            ValidateUserIdentifier(field.name, field.location.line ? field.location : td.location);
+            // QB64-PE: keywords are fine as TYPE member names (always reached via '.').
+            if (IsSingleLeadingUnderscore(field.name)) {
+                ValidateUserIdentifier(field.name, field.location.line ? field.location : td.location);
+            }
             if (field.type.kind == TypeRef::Kind::Unknown) {
                 sink.Error("Type field '" + field.name + "' is missing a type", td.location);
             }
@@ -5028,6 +5029,11 @@ namespace QBC {
         return const_cast<Symbol *>(static_cast<const SemanticAnalyzer *>(this)->LookupArray(name));
     }
 
+    // QB64-PE: `name$` also names a variable declared `AS STRING * n`.
+    [[nodiscard]] inline bool SuffixKindMatches(TypeRef::Kind declared, TypeRef::Kind suffix) noexcept {
+        return declared == suffix || (suffix == TypeRef::Kind::String && declared == TypeRef::Kind::FixedString);
+    }
+
     inline const Symbol *SemanticAnalyzer::LookupArray(std::string_view name) const {
         const Symbol *symbol = symbols.Lookup(name, SymbolKind::Array);
         if (!symbol) {
@@ -5036,7 +5042,7 @@ namespace QBC {
                 if (const Symbol *baseSymbol = LookupArray(baseName)) {
                     if (baseSymbol->type && baseSymbol->type->IsArray() && baseSymbol->type->elementType) {
                         TypeRef suffixType = TypeRefValueFromSuffix(name);
-                        if (baseSymbol->type->elementType->kind == suffixType.kind) {
+                        if (SuffixKindMatches(baseSymbol->type->elementType->kind, suffixType.kind)) {
                             symbol = baseSymbol;
                         }
                     }
@@ -5057,9 +5063,9 @@ namespace QBC {
                 Symbol *baseSymbol = symbols.Lookup(baseName);
                 if (baseSymbol && baseSymbol->type) {
                     TypeRef suffixType = TypeRefValueFromSuffix(var.name);
-                    if (baseSymbol->type->kind == suffixType.kind) {
+                    if (SuffixKindMatches(baseSymbol->type->kind, suffixType.kind)) {
                         symbol = baseSymbol;
-                    } else if (baseSymbol->type->IsArray() && baseSymbol->type->elementType && baseSymbol->type->elementType->kind == suffixType.kind) {
+                    } else if (baseSymbol->type->IsArray() && baseSymbol->type->elementType && SuffixKindMatches(baseSymbol->type->elementType->kind, suffixType.kind)) {
                         symbol = baseSymbol;
                     }
                 }

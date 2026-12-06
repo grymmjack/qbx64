@@ -1850,10 +1850,11 @@ namespace QBC {
                     TypeField field;
                     field.location = Peek().location;
                     parseFieldModifier(field);
-                    if (!Check(TokenKind::Identifier) && !Check(TokenKind::FunctionIdent)) {
-                        if (Peek().IsKeyword() || Peek().IsExt() || Check(TokenKind::KwExtBuiltin)) {
-                            sink.Error("Identifier '" + Advance().text + "' is a reserved keyword", field.location);
-                        } else {
+                    // QB64-PE allows keywords as TYPE member names (.name, .width, .color);
+                    // members are always reached through '.', and emit as mbr_<name>.
+                    if (!Check(TokenKind::Identifier) && !Check(TokenKind::FunctionIdent) &&
+                        !(Peek().IsKeyword() || Peek().IsExt() || Check(TokenKind::KwExtBuiltin))) {
+                        {
                             sink.Error("expected TYPE field name after AS type", Peek().location);
                         }
                         break;
@@ -1877,10 +1878,9 @@ namespace QBC {
             field.location = Peek().location;
             parseFieldModifier(field);
 
-            if (!Check(TokenKind::Identifier) && !Check(TokenKind::FunctionIdent)) {
-                if (Peek().IsKeyword() || Peek().IsExt() || Check(TokenKind::KwExtBuiltin)) {
-                    sink.Error("Identifier '" + Advance().text + "' is a reserved keyword", field.location);
-                } else {
+            if (!Check(TokenKind::Identifier) && !Check(TokenKind::FunctionIdent) &&
+                !(Peek().IsKeyword() || Peek().IsExt() || Check(TokenKind::KwExtBuiltin))) {
+                {
                     sink.Error("expected TYPE field name", Peek().location);
                 }
                 SyncToNextStatement();

@@ -81,6 +81,7 @@ namespace QBC {
         TypePacking packing = TypePacking::Default;
 
         [[nodiscard]] const UserTypeField *FindField(std::string_view fname) const;
+        [[nodiscard]] const UserTypeField *FindFieldExact(std::string_view fname) const;
     };
 
     struct EnumMemberInfo {
@@ -501,23 +502,6 @@ namespace QBC {
         }
     }
 
-    inline const UserTypeField *UserTypeInfo::FindField(std::string_view fname) const {
-        for (const UserTypeField &field : fields) {
-            if (field.name.size() == fname.size()) {
-                bool match = true;
-                for (std::size_t i = 0; i < field.name.size(); ++i) {
-                    if (QBX::String::ToUpper(field.name[i]) != QBX::String::ToUpper(fname[i])) {
-                        match = false;
-                        break;
-                    }
-                }
-                if (match) {
-                    return &field;
-                }
-            }
-        }
-        return nullptr;
-    }
 
     inline TypeSystem::TypeSystem() = default;
 
@@ -960,6 +944,45 @@ namespace QBC {
             return TypeRef::Kind::Bit;
         }
         return TypeRef::Kind::Unknown;
+    }
+
+    inline const UserTypeField *UserTypeInfo::FindFieldExact(std::string_view fname) const {
+        for (const UserTypeField &field : fields) {
+            if (field.name.size() == fname.size()) {
+                bool match = true;
+                for (std::size_t i = 0; i < field.name.size(); ++i) {
+                    if (QBX::String::ToUpper(field.name[i]) != QBX::String::ToUpper(fname[i])) {
+                        match = false;
+                        break;
+                    }
+                }
+                if (match) {
+                    return &field;
+                }
+            }
+        }
+        return nullptr;
+    }
+
+    // QB64-PE accepts a type suffix on member access when it matches the field's
+    // declared type (`layer.imgHandle&` for `imgHandle AS LONG`).
+    inline const UserTypeField *UserTypeInfo::FindField(std::string_view fname) const {
+        if (const UserTypeField *f = FindFieldExact(fname)) {
+            return f;
+        }
+        if (!HasTypeSuffix(fname)) {
+            return nullptr;
+        }
+        const UserTypeField *f = FindFieldExact(StripTypeSuffix(fname));
+        if (!f || !f->type) {
+            return nullptr;
+        }
+        const TypeRef::Kind want = TypeKindFromSuffix(fname);
+        const TypeRef::Kind have = f->type->kind;
+        if (want == have || (want == TypeRef::Kind::String && have == TypeRef::Kind::FixedString)) {
+            return f;
+        }
+        return nullptr;
     }
 
     // Maps the type suffix of `name` to the corresponding BuiltinType instance.
